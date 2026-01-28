@@ -1,0 +1,1737 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tennis Tournament Manager</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <!-- Icons -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- QR Code -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .animate-fade-in {
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Modal Overlay */
+        #modalOverlay {
+            background-color: rgba(0, 0, 0, 0.5);
+        }
+
+        /* iOS Safe Area Support */
+        .pb-safe {
+            padding-bottom: env(safe-area-inset-bottom, 20px);
+        }
+
+        .pt-safe {
+            padding-top: env(safe-area-inset-top, 0px);
+        }
+    </style>
+</head>
+
+<body class="text-gray-800">
+
+    <!-- Header -->
+    <header class="bg-indigo-600 text-white shadow-lg sticky top-0 z-50">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <h1 class="text-base md:text-xl font-bold"><i class="fas fa-table-tennis mr-2"></i>Yokosuka Tennis Club
+                Doubles Matcher
+                v1.2</h1>
+            <div class="flex items-center gap-2">
+                <div class="text-sm bg-indigo-700 px-3 py-1 rounded-full whitespace-nowrap" id="totalPlayersBadge">参加:
+                    0名</div>
+                <button onclick="openShareModal()"
+                    class="bg-white text-indigo-600 px-2 py-1 rounded shadow hover:bg-indigo-50"><i
+                        class="fas fa-qrcode"></i></button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Navigation -->
+    <!-- Navigation -->
+    <nav
+        class="fixed bottom-0 left-0 w-full bg-white border-t border-gray-200 z-40 md:relative md:border-none md:bg-transparent md:shadow mb-4 pb-safe md:pb-0">
+        <div class="container mx-auto px-0 md:px-4">
+            <div class="flex justify-around md:justify-start md:space-x-4">
+                <button onclick="switchTab('players')" id="tab-players"
+                    class="flex-1 md:flex-none flex flex-col items-center justify-center py-2 md:py-3 font-medium text-gray-500 hover:text-indigo-600 transition">
+                    <i class="fas fa-users mb-1 text-lg"></i><span class="text-[10px] md:text-base">名簿</span>
+                </button>
+                <button onclick="switchTab('matching')" id="tab-matching"
+                    class="flex-1 md:flex-none flex flex-col items-center justify-center py-2 md:py-3 font-medium text-gray-500 hover:text-indigo-600 transition">
+                    <i class="fas fa-random mb-1 text-lg"></i><span class="text-[10px] md:text-base">抽選</span>
+                </button>
+                <button onclick="switchTab('matches')" id="tab-matches"
+                    class="flex-1 md:flex-none flex flex-col items-center justify-center py-2 md:py-3 font-medium text-gray-500 hover:text-indigo-600 transition">
+                    <i class="fas fa-edit mb-1 text-lg"></i><span class="text-[10px] md:text-base">結果</span>
+                </button>
+                <button onclick="switchTab('stats')" id="tab-stats"
+                    class="flex-1 md:flex-none flex flex-col items-center justify-center py-2 md:py-3 font-medium text-gray-500 hover:text-indigo-600 transition">
+                    <i class="fas fa-chart-bar mb-1 text-lg"></i><span class="text-[10px] md:text-base">統計</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 pb-20">
+
+        <!-- TAB 1: Players -->
+        <div id="players" class="tab-content active animate-fade-in">
+            <!-- CSV Import Area -->
+            <div
+                class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6 flex flex-col md:flex-row items-center justify-between gap-4">
+                <div class="text-xs md:text-sm text-blue-800">
+                    <span class="font-bold block mb-1"><i class="fas fa-file-csv mr-2"></i>一括登録:</span>
+                    CSVファイル (1列目:名前, 2列目:性別[M/F], 3列目:レベル[1-5])
+                </div>
+                <div class="flex gap-2">
+                    <input type="file" id="csvInput" accept=".csv,.xlsx"
+                        class="text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-100 file:text-blue-700 hover:file:bg-blue-200">
+                    <button onclick="importCSV()"
+                        class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 text-sm font-bold whitespace-nowrap">取込</button>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow p-6 mb-6">
+                <h2 class="text-lg font-bold mb-4 border-b pb-2">新規プレイヤー登録</h2>
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+                    <input type="text" id="pName" placeholder="氏名"
+                        class="border p-2 rounded focus:ring-2 focus:ring-indigo-500 outline-none">
+                    <select id="pGender" class="border p-2 rounded focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="M">男性</option>
+                        <option value="F">女性</option>
+                    </select>
+                    <select id="pRank"
+                        class="border p-2 rounded focus:ring-2 focus:ring-indigo-500 outline-none h-11 bg-white">
+                        <option value="5">Level 5 (上級)</option>
+                        <option value="4">Level 4 (中上級)</option>
+                        <option value="3" selected>Level 3 (中級)</option>
+                        <option value="2">Level 2 (初中級)</option>
+                        <option value="1">Level 1 (初級)</option>
+                    </select>
+                    <button onclick="addPlayer()"
+                        class="bg-indigo-600 text-white p-2 rounded hover:bg-indigo-700 transition font-bold"><i
+                            class="fas fa-plus mr-1"></i>追 加</button>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow overflow-hidden">
+                <div class="p-4 border-b flex justify-between items-center bg-gray-50">
+                    <h2 class="font-bold">登録プレイヤー一覧</h2>
+                    <div class="flex gap-2">
+                        <button onclick="resetAllStatus()"
+                            class="text-xs bg-gray-200 hover:bg-gray-300 px-2 py-1 rounded">全員参加に戻す</button>
+                        <button onclick="clearAllData()"
+                            class="text-xs text-red-600 hover:bg-red-50 px-2 py-1 rounded border border-red-200">全データ削除</button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left text-gray-500">
+
+                        <thead class="text-xs text-gray-700 uppercase bg-gray-50 hidden md:table-header-group">
+                            <tr>
+                                <th class="px-4 py-3">氏名</th>
+                                <th class="px-4 py-3">性別</th>
+                                <th class="px-4 py-3">レベル</th>
+                                <th class="px-4 py-3">試合数</th>
+                                <th class="px-4 py-3">ステータス (クリックで変更)</th>
+                                <th class="px-4 py-3 text-right">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="playerListBody" class="block md:table-row-group">
+                            <!-- JS Generated -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: Matching -->
+        <div id="matching" class="tab-content animate-fade-in">
+            <!-- Mode Switcher -->
+            <div class="flex justify-center mb-6 bg-white p-2 rounded-lg shadow max-w-md mx-auto">
+                <button onclick="setMatchMode('auto')" id="btn-mode-auto"
+                    class="flex-1 py-2 px-4 rounded-md font-bold text-sm transition bg-indigo-600 text-white shadow-sm">
+                    <i class="fas fa-robot mr-2"></i>自動マッチング
+                </button>
+                <button onclick="setMatchMode('manual')" id="btn-mode-manual"
+                    class="flex-1 py-2 px-4 rounded-md font-bold text-sm transition text-gray-500 hover:bg-gray-100">
+                    <i class="fas fa-hand-pointer mr-2"></i>手動マッチング
+                </button>
+            </div>
+
+            <!-- AUTO MATCHING VIEW -->
+            <div id="view-auto" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Config Panel -->
+                <div class="lg:col-span-1">
+                    <div class="bg-white rounded-lg shadow p-6 sticky top-20">
+                        <h2 class="text-lg font-bold mb-4"><i class="fas fa-cogs mr-2"></i>自動設定</h2>
+
+                        <div class="mb-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">使用コート数</label>
+                            <input type="number" id="numCourts" value="3" min="1" max="10"
+                                class="w-full border p-2 rounded">
+                        </div>
+
+                        <div class="mb-6">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">モード</label>
+                            <select id="matchMode" class="w-full border p-2 rounded bg-white">
+                                <option value="MIX">男女混合優先 (Mix)</option>
+                                <option value="MEN">男子のみ (Men Only)</option>
+                                <option value="FREE">指定なし (Free)</option>
+                            </select>
+                            <p class="text-xs text-gray-500 mt-1">* レベル均衡と履歴を考慮</p>
+                            <div id="consecutiveAlertAuto"
+                                class="hidden mt-2 bg-orange-100 border-l-4 border-orange-500 text-orange-700 p-2 text-xs">
+                                <p class="font-bold">注意: 連続試合のプレイヤーが含まれています</p>
+                                <ul id="consecutiveListAuto" class="list-disc ml-4"></ul>
+                            </div>
+                        </div>
+
+                        <button onclick="generateMatches()"
+                            class="w-full bg-green-600 text-white py-3 rounded-lg font-bold hover:bg-green-700 shadow-lg transform transition active:scale-95">
+                            <i class="fas fa-magic mr-2"></i>生成実行
+                        </button>
+
+                        <div id="generationLog"
+                            class="mt-4 text-xs text-gray-600 font-mono h-24 overflow-y-auto bg-gray-100 p-2 rounded hidden">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Results Panel -->
+                <div class="lg:col-span-2">
+                    <div id="newMatchArea" class="space-y-4">
+                        <div class="bg-blue-50 border-l-4 border-blue-500 p-4 text-blue-700">
+                            <p class="font-bold">待機中</p>
+                            <p class="text-sm">設定を確認して「生成実行」を押してください。</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MANUAL MATCHING VIEW -->
+            <div id="view-manual" class="hidden">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Player Selector -->
+                    <div class="lg:col-span-1 bg-white rounded-lg shadow p-4 max-h-[600px] overflow-y-auto">
+                        <h3 class="font-bold border-b pb-2 mb-2 sticky top-0 bg-white z-10">
+                            <div class="flex justify-between items-center">
+                                <span>待機プレイヤー</span>
+                                <span class="text-xs bg-gray-200 px-2 py-1 rounded" id="manualPoolCount">0</span>
+                            </div>
+                        </h3>
+                        <div id="manualPlayerList" class="space-y-2">
+                            <!-- Example Item -->
+                            <!-- <div class="p-2 border rounded hover:bg-indigo-50 cursor-pointer flex justify-between items-center">
+                                 <span>User Name</span>
+                                 <span class="text-xs bg-gray-100 px-1 rounded">Lv.3</span>
+                             </div> -->
+                        </div>
+                    </div>
+
+                    <!-- Match Builder -->
+                    <div class="lg:col-span-2 space-y-4">
+                        <div class="bg-white rounded-lg shadow p-6">
+                            <h3 class="font-bold mb-4 text-center">対戦ペア作成</h3>
+                            <div class="flex flex-row items-stretch justify-center gap-1 md:gap-4 mb-6">
+                                <!-- Pair 1 -->
+                                <div class="flex-1 w-full bg-blue-50 p-2 md:p-4 rounded-lg flex flex-col gap-2 items-center min-h-[100px] justify-center border-2 border-dashed border-blue-200 transition"
+                                    id="drop-pair1" onclick="focusSlot('pair1')">
+                                    <span class="text-blue-300 font-bold mb-1 text-xs md:text-base">ペア 1</span>
+                                    <div id="slot-p1"
+                                        class="w-full text-center py-1 bg-white rounded border border-blue-100 min-h-[32px] text-xs md:text-sm font-bold text-gray-700">
+                                        未選択</div>
+                                    <div id="slot-p2"
+                                        class="w-full text-center py-1 bg-white rounded border border-blue-100 min-h-[32px] text-xs md:text-sm font-bold text-gray-700">
+                                        未選択</div>
+                                </div>
+                                <div class="flex flex-col justify-center text-lg md:text-2xl font-bold text-gray-300">VS
+                                </div>
+                                <!-- Pair 2 -->
+                                <div class="flex-1 w-full bg-red-50 p-2 md:p-4 rounded-lg flex flex-col gap-2 items-center min-h-[100px] justify-center border-2 border-dashed border-red-200 transition"
+                                    id="drop-pair2" onclick="focusSlot('pair2')">
+                                    <span class="text-red-300 font-bold mb-1 text-xs md:text-base">ペア 2</span>
+                                    <div id="slot-p3"
+                                        class="w-full text-center py-1 bg-white rounded border border-red-100 min-h-[32px] text-xs md:text-sm font-bold text-gray-700">
+                                        未選択</div>
+                                    <div id="slot-p4"
+                                        class="w-full text-center py-1 bg-white rounded border border-red-100 min-h-[32px] text-xs md:text-sm font-bold text-gray-700">
+                                        未選択</div>
+                                </div>
+                            </div>
+
+                            <div class="mb-4">
+                                <label class="text-sm text-gray-600 block mb-1">コート番号</label>
+                                <select id="manualCourtId" class="w-full border p-2 rounded bg-white">
+                                    <option value="1">コート 1</option>
+                                    <option value="2">コート 2</option>
+                                    <option value="3">コート 3</option>
+                                    <option value="4">コート 4</option>
+                                    <option value="5">コート 5</option>
+                                </select>
+                            </div>
+
+                            <button onclick="confirmManualMatch()" id="btnManualConfirm"
+                                class="w-full bg-gray-400 text-white py-3 rounded font-bold cursor-not-allowed"
+                                disabled>
+                                この組み合わせで決定
+                            </button>
+                            <div class="mt-2 text-center">
+                                <button onclick="clearManualSelection()"
+                                    class="text-xs text-red-400 underline">クリア</button>
+                            </div>
+                            <!-- Consecutive Alert Manual -->
+                            <div id="consecutiveAlertManual"
+                                class="hidden mt-4 bg-orange-100 border-l-4 border-orange-500 text-orange-700 p-2 text-sm">
+                                <p class="font-bold"><i class="fas fa-exclamation-triangle mr-1"></i>連続試合警告</p>
+                                <p id="consecutiveTextManual"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: Matches (Scoring) -->
+        <div id="matches" class="tab-content animate-fade-in">
+            <div class="bg-white rounded-lg shadow p-6 mb-6">
+                <h2 class="text-lg font-bold mb-4 flex justify-between items-center">
+                    <span><i class="fas fa-pen mr-2"></i>進行中の試合</span>
+                </h2>
+
+                <!-- Court Status Section -->
+                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-6" id="courtStatusGrid">
+                    <!-- JS Generated Court Cards -->
+                </div>
+                <div id="activeMatchesList" class="space-y-4">
+                    <!-- JS Generated -->
+                    <p class="text-gray-500 text-center py-10">進行中の試合はありません。</p>
+                </div>
+            </div>
+
+            <div class="bg-gray-50 rounded-lg p-6">
+                <h3 class="font-bold text-gray-600 mb-3 text-sm flex justify-between items-center">
+                    <span>終了した全試合</span>
+                    <span class="text-xs bg-gray-200 px-2 py-1 rounded" id="finishedCountBadge">0試合</span>
+                </h3>
+                <div id="recentMatchesList" class="space-y-2 max-h-[500px] overflow-y-auto pr-2"></div>
+            </div>
+        </div>
+
+        <!-- TAB 4: Statistics -->
+        <div id="stats" class="tab-content animate-fade-in">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold">統計ダッシュボード</h2>
+                </button>
+            </div>
+
+            <!-- Data Management -->
+            <div class="bg-white rounded-lg shadow p-4 mb-6">
+                <h3 class="font-bold text-gray-700 mb-2"><i class="fas fa-database mr-2"></i>データ管理</h3>
+                <div class="flex gap-4">
+                    <button onclick="exportJSON()"
+                        class="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded text-sm"><i
+                            class="fas fa-download mr-1"></i>バックアップ保存 (JSON)</button>
+                    <label
+                        class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded text-sm cursor-pointer block">
+                        <i class="fas fa-upload mr-1"></i>復元 (JSON)
+                        <input type="file" id="jsonInput" accept=".json" class="hidden" onchange="importJSON(this)">
+                    </label>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                <div class="bg-white p-4 rounded-lg shadow">
+                    <h3 class="font-bold text-gray-700 mb-4 text-center">平均取得ゲーム数 (Avg & StdDev)</h3>
+                    <canvas id="statsChart"></canvas>
+                </div>
+                <div class="bg-white p-4 rounded-lg shadow">
+                    <h3 class="font-bold text-gray-700 mb-4">サマリー</h3>
+                    <div class="grid grid-cols-2 gap-4 text-center">
+                        <div class="bg-blue-50 p-4 rounded">
+                            <div class="text-3xl font-bold text-blue-600" id="statTotalMatches">0</div>
+                            <div class="text-xs text-gray-500">総試合数</div>
+                        </div>
+                        <div class="bg-indigo-50 p-4 rounded">
+                            <div class="text-3xl font-bold text-indigo-600" id="statTotalPlayers">0</div>
+                            <div class="text-xs text-gray-500">登録プレイヤー</div>
+                        </div>
+                        <div class="bg-green-50 p-4 rounded">
+                            <div class="text-3xl font-bold text-green-600" id="statTotalGames">0</div>
+                            <div class="text-xs text-gray-500">総ゲーム数</div>
+                        </div>
+                        <div class="bg-yellow-50 p-4 rounded">
+                            <div class="text-3xl font-bold text-yellow-600" id="statAvgGames">0.0</div>
+                            <div class="text-xs text-gray-500">平均ゲーム/試合</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-lg shadow overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left text-gray-500">
+                        <thead class="text-xs text-gray-700 uppercase bg-gray-100">
+                            <tr>
+                                <th class="px-4 py-3 cursor-pointer hover:bg-gray-200"
+                                    onclick="renderStatsTable('winRate')">勝率 <i class="fas fa-sort"></i></th>
+                                <th class="px-4 py-3">氏名 / ランク</th>
+                                <th class="px-4 py-3">勝 - 敗</th>
+                                <th class="px-4 py-3 cursor-pointer hover:bg-gray-200"
+                                    onclick="renderStatsTable('avgGames')">平均取得ゲーム <i class="fas fa-sort"></i></th>
+                                <th class="px-4 py-3">得失点差</th>
+                                <th class="px-4 py-3">総取得G</th>
+                            </tr>
+                        </thead>
+                        <tbody id="statsTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- PLAYER EDIT MODAL -->
+        <div id="modalOverlay" class="fixed inset-0 hidden flex items-center justify-center z-[100]">
+            <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-sm mx-4 animate-fade-in">
+                <h3 class="text-lg font-bold mb-4">プレイヤー編集</h3>
+                <input type="hidden" id="editPId">
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1">氏名</label>
+                        <input type="text" id="editPName" class="w-full border p-2 rounded">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1">性別</label>
+                        <select id="editPGender" class="w-full border p-2 rounded">
+                            <option value="M">男性</option>
+                            <option value="F">女性</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1">レベル</label>
+                        <select id="editPRank" class="w-full border p-2 rounded">
+                            <option value="5">Level 5</option>
+                            <option value="4">Level 4</option>
+                            <option value="3">Level 3</option>
+                            <option value="2">Level 2</option>
+                            <option value="1">Level 1</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-end gap-2">
+                    <button onclick="closeEditModal()"
+                        class="px-4 py-2 text-gray-500 hover:bg-gray-100 rounded">キャンセル</button>
+                    <button onclick="saveEditPlayer()"
+                        class="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700">保存</button>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+
+    <!-- SHARE MODAL -->
+    <div id="shareModal" class="fixed inset-0 hidden flex items-center justify-center z-[100] bg-black bg-opacity-50">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-sm mx-4 animate-fade-in text-center">
+            <h3 class="text-lg font-bold mb-4">共有 & 設定</h3>
+
+            <div class="mb-6 flex flex-col items-center">
+                <canvas id="qrCanvas" class="mb-2"></canvas>
+                <p class="text-sm text-gray-500 break-all select-all hover:text-indigo-600 cursor-pointer" id="shareUrl"
+                    onclick="copyUrl()"></p>
+            </div>
+
+            <div class="border-t pt-4 text-left">
+                <h4 class="font-bold text-sm mb-2">表示モード</h4>
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-gray-600">閲覧専用 (入力を隠す)</span>
+                    <button id="viewModeToggle" onclick="toggleViewMode()"
+                        class="w-12 h-6 bg-gray-300 rounded-full relative transition-colors duration-200">
+                        <div
+                            class="w-4 h-4 bg-white rounded-full absolute top-1 left-1 transition-transform duration-200">
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+            <div class="mt-6">
+                <button onclick="document.getElementById('shareModal').classList.add('hidden')"
+                    class="w-full py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded font-bold">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /*******************************************************
+         * 1. CONFIGURATION
+         *******************************************************/
+        const CONFIG = {
+            targetGames: 4,     // 4ゲーム先取
+            tiebreakPoint: 8,
+            rankWeights: { '5': 5, '4': 4, '3': 3, '2': 2, '1': 1 },
+            storageKey: 'tennis_app_v2',
+            statusLabels: {
+                'active': { text: '参加中', class: 'bg-green-100 text-green-800' },
+                'break': { text: '休憩', class: 'bg-yellow-100 text-yellow-800' },
+                'left': { text: '帰宅', class: 'bg-gray-100 text-gray-800' }
+            },
+            viewOnly: false // View Only Mode State
+        };
+
+        /*******************************************************
+         * 2. STATE MANAGEMENT
+         *******************************************************/
+        let state = {
+            players: [],
+            matches: [],
+            history: { partners: {}, opponents: {} }
+        };
+
+
+        function init() {
+            loadState();
+            renderPlayerList();
+            renderStatsStuff();
+            updateTotalBadge();
+
+            // New Features Init
+            renderCourtStatus();
+            setInterval(updateTimers, 1000); // 1 sec tick
+
+            // Check URL param ?view=1
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('view') === '1') {
+                toggleViewMode(true);
+            }
+        }
+
+        function loadState() {
+            const saved = localStorage.getItem(CONFIG.storageKey);
+            if (saved) state = JSON.parse(saved);
+        }
+
+        function saveState() {
+            localStorage.setItem(CONFIG.storageKey, JSON.stringify(state));
+            updateTotalBadge();
+        }
+
+        const uid = () => Date.now().toString(36) + Math.random().toString(36).substr(2);
+
+        /*******************************************************
+         * 3. PLAYERS LOGIC
+         *******************************************************/
+        function addPlayer() {
+            const name = document.getElementById('pName').value.trim();
+            if (!name) return alert('名前を入力してください');
+
+            _addSinglePlayer(
+                name,
+                document.getElementById('pGender').value,
+                document.getElementById('pRank').value
+            );
+
+            renderPlayerList();
+            document.getElementById('pName').value = '';
+            alert(`${name}さんを追加しました`);
+        }
+
+        function _addSinglePlayer(name, gender, rank) {
+            const p = {
+                id: uid(),
+                name: name,
+                gender: gender,
+                rank: rank,
+                status: 'active',
+                matchCount: 0
+            };
+            state.players.push(p);
+            // Default history init
+            if (!state.history.partners) state.history.partners = {};
+            if (!state.history.opponents) state.history.opponents = {};
+
+            state.history.partners[p.id] = [];
+            state.history.opponents[p.id] = [];
+            saveState();
+        }
+
+        function deletePlayer(id) {
+            if (!confirm('本当に削除しますか？過去の試合データとの整合性が取れなくなる可能性があります。')) return;
+            state.players = state.players.filter(p => p.id !== id);
+            saveState();
+            renderPlayerList();
+        }
+
+        function toggleStatus(id) {
+            const p = state.players.find(p => p.id === id);
+            if (p) {
+                if (p.status === 'active') p.status = 'break';
+                else if (p.status === 'break') p.status = 'left';
+                else p.status = 'active';
+
+                // If moving from break/left to active, maybe we should bring them to top priority if they missed rounds?
+                // Just keep matchCount as is.
+                saveState();
+                renderPlayerList();
+            }
+        }
+
+        // --- NEW EDIT PLAYER LOGIC ---
+        function openEditModal(id) {
+            const p = state.players.find(p => p.id === id);
+            if (!p) return;
+            document.getElementById('editPId').value = p.id;
+            document.getElementById('editPName').value = p.name;
+            document.getElementById('editPGender').value = p.gender;
+            document.getElementById('editPRank').value = p.rank;
+            document.getElementById('modalOverlay').classList.remove('hidden');
+        }
+
+        function closeEditModal() {
+            document.getElementById('modalOverlay').classList.add('hidden');
+        }
+
+        function saveEditPlayer() {
+            const id = document.getElementById('editPId').value;
+            const name = document.getElementById('editPName').value;
+            const gender = document.getElementById('editPGender').value;
+            const rank = document.getElementById('editPRank').value;
+
+            const p = state.players.find(p => p.id === id);
+            if (p) {
+                p.name = name;
+                p.gender = gender;
+                p.rank = rank;
+                saveState();
+                renderPlayerList();
+                renderMatchesList(); // Update names in existing matches
+                renderStatsStuff();
+                closeEditModal();
+            }
+        }
+        // -----------------------------
+
+        async function importCSV() {
+            const fileEl = document.getElementById('csvInput');
+            if (fileEl.files.length === 0) return alert('ファイルを選択してください');
+
+            const file = fileEl.files[0];
+            const data = await file.arrayBuffer();
+            const workbook = XLSX.read(data);
+            const sheet = workbook.Sheets[workbook.SheetNames[0]];
+            const json = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+
+            let count = 0;
+            json.forEach((row, i) => {
+                if (row.length < 1) return;
+                const name = row[0];
+                let gender = row[1] || 'M';
+                let rank = row[2] || 'B';
+
+                if (typeof gender === 'string') {
+                    if (gender.toUpperCase().includes('女') || gender.toUpperCase() === 'F') gender = 'F';
+                    else gender = 'M';
+                }
+
+                // Rank/Level Processing
+                if (rank !== undefined) {
+                    rank = String(rank).trim().replace(/[Lv.]/g, ''); // Handle "Lv.5" etc
+                    // Backward compatibility S-D mapping
+                    const map = { 'S': '5', 'A': '4', 'B': '3', 'C': '2', 'D': '1' };
+                    if (map[rank.toUpperCase()]) rank = map[rank.toUpperCase()];
+
+                    if (!CONFIG.rankWeights[rank]) rank = '3';
+                } else {
+                    rank = '3';
+                }
+
+                if (i === 0 && (name === '氏名' || name === 'Name')) return;
+
+                _addSinglePlayer(name, gender, rank);
+                count++;
+            });
+            renderPlayerList();
+            alert(`${count}名のプレイヤーを取り込みました。`);
+            fileEl.value = '';
+        }
+
+        function renderPlayerList() {
+            const tbody = document.getElementById('playerListBody');
+            tbody.innerHTML = '';
+
+            const sorted = [...state.players].sort((a, b) => {
+                const statusOrder = { 'active': 0, 'break': 1, 'left': 2 };
+                if (statusOrder[a.status] !== statusOrder[b.status]) return statusOrder[a.status] - statusOrder[b.status];
+                if (a.matchCount !== b.matchCount) return a.matchCount - b.matchCount;
+                return 0;
+            });
+
+            sorted.forEach(p => {
+                const st = CONFIG.statusLabels[p.status];
+                const tr = document.createElement('tr');
+                // Mobile: Card style, Desktop: Table Row
+                tr.className = "bg-white border-b hover:bg-gray-50 flex flex-col md:table-row mb-2 border rounded-lg shadow-sm md:shadow-none md:mb-0 md:rounded-none p-3 md:p-0 relative";
+
+                tr.innerHTML = `
+                    <td class="px-4 py-2 md:py-3 font-medium text-gray-900 flex justify-between items-center md:table-cell">
+                        <span class="md:hidden text-xs text-gray-400 font-bold">氏名</span>
+                        <div class="flex items-center gap-2">
+                            <span class="text-lg md:text-base">${p.name}</span>
+                            <button onclick="openEditModal('${p.id}')" class="text-gray-400 hover:text-indigo-600 outline-none p-2"><i class="fas fa-pencil-alt text-sm"></i></button>
+                        </div>
+                    </td>
+                    <td class="px-4 py-2 md:py-3 flex justify-between items-center md:table-cell">
+                        <span class="md:hidden text-xs text-gray-400 font-bold">性別</span>
+                        <span class="${p.gender === 'M' ? 'text-blue-500' : 'text-pink-500'} font-bold px-2 py-1 bg-gray-50 rounded md:bg-transparent">${p.gender === 'M' ? '男性 (M)' : '女性 (F)'}</span>
+                    </td>
+                    <td class="px-4 py-2 md:py-3 flex justify-between items-center md:table-cell">
+                        <span class="md:hidden text-xs text-gray-400 font-bold">レベル</span>
+                        <span class="px-2 py-1 bg-indigo-50 text-indigo-700 rounded text-sm font-bold">Level ${p.rank}</span>
+                    </td>
+                    <td class="px-4 py-2 md:py-3 flex justify-between items-center md:table-cell">
+                        <span class="md:hidden text-xs text-gray-400 font-bold">試合数</span>
+                        <span class="font-mono text-lg md:text-base">${p.matchCount}</span>
+                    </td>
+                    <td class="px-4 py-2 md:py-3 cursor-pointer select-none flex justify-between items-center md:table-cell" onclick="toggleStatus('${p.id}')">
+                         <span class="md:hidden text-xs text-gray-400 font-bold">ステータス</span>
+                         <span class="${st.class} px-3 py-1 rounded-full text-xs font-bold ring-1 ring-inset ring-black/10 transition hover:opacity-80">${st.text}</span>
+                    </td>
+                    <td class="px-4 py-2 md:py-3 text-right flex justify-end md:table-cell absolute top-4 right-4 md:static">
+                        <button onclick="deletePlayer('${p.id}')" class="text-red-500 hover:text-red-700 ml-2 p-2"><i class="fas fa-trash"></i></button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function resetAllStatus() {
+            if (!confirm('全員「参加中」に戻しますか？')) return;
+            state.players.forEach(p => { if (p.status !== 'left') p.status = 'active'; });
+            saveState();
+            renderPlayerList();
+        }
+
+        function clearAllData() {
+            if (confirm('警告: 全プレイヤーと試合データが完全に消去されます。よろしいですか？')) {
+                localStorage.removeItem(CONFIG.storageKey);
+            }
+        }
+
+        // --- MANUAL MATCHING LOGIC ---
+        let manualState = { selectedIds: [] };
+
+        function setMatchMode(mode) {
+            const btnAuto = document.getElementById('btn-mode-auto');
+            const btnManual = document.getElementById('btn-mode-manual');
+            const viewAuto = document.getElementById('view-auto');
+            const viewManual = document.getElementById('view-manual');
+
+            if (mode === 'auto') {
+                btnAuto.className = "flex-1 py-2 px-4 rounded-md font-bold text-sm transition bg-indigo-600 text-white shadow-sm";
+                btnManual.className = "flex-1 py-2 px-4 rounded-md font-bold text-sm transition text-gray-500 hover:bg-gray-100";
+                viewAuto.classList.remove('hidden');
+                viewManual.classList.add('hidden');
+            } else {
+                btnManual.className = "flex-1 py-2 px-4 rounded-md font-bold text-sm transition bg-indigo-600 text-white shadow-sm";
+                btnAuto.className = "flex-1 py-2 px-4 rounded-md font-bold text-sm transition text-gray-500 hover:bg-gray-100";
+                viewManual.classList.remove('hidden');
+                viewAuto.classList.add('hidden');
+                renderManualPlayerList();
+            }
+        }
+
+        function renderManualPlayerList() {
+            const container = document.getElementById('manualPlayerList');
+            container.innerHTML = '';
+
+            // Only show Active players
+            const pool = state.players.filter(p => p.status === 'active' && !manualState.selectedIds.includes(p.id))
+                .sort((a, b) => a.matchCount - b.matchCount);
+
+            document.getElementById('manualPoolCount').innerText = pool.length;
+
+            if (pool.length === 0) {
+                container.innerHTML = '<div class="text-xs text-gray-400 text-center py-4">待機中のプレイヤーはいません</div>';
+            }
+
+            pool.forEach(p => {
+                const div = document.createElement('div');
+                div.className = "p-3 border rounded hover:bg-indigo-50 cursor-pointer flex justify-between items-center transition bg-white shadow-sm mb-2";
+                div.onclick = () => selectManualPlayer(p.id);
+                div.innerHTML = `
+                    <div class="font-bold text-gray-700">${p.name}</div>
+                    <div class="flex gap-2 items-center">
+                        <span class="text-xs bg-gray-100 px-2 py-1 rounded">Lv.${p.rank}</span>
+                        <span class="text-xs bg-blue-50 text-blue-600 px-2 py-1 rounded">試合:${p.matchCount}</span>
+                        <i class="fas fa-plus-circle text-indigo-400"></i>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+
+            updateManualSlots();
+        }
+
+        function selectManualPlayer(id) {
+            if (manualState.selectedIds.length >= 4) return alert("4名まで選択済みです。クリアするか登録してください。");
+            manualState.selectedIds.push(id);
+            renderManualPlayerList();
+        }
+
+        function updateManualSlots() {
+            const slots = ['slot-p1', 'slot-p2', 'slot-p3', 'slot-p4'];
+            slots.forEach((sid, i) => {
+                const el = document.getElementById(sid);
+                const pid = manualState.selectedIds[i];
+                if (pid) {
+                    const p = getP(pid);
+                    el.innerText = p.name + ` (Lv.${p.rank})`;
+                    el.className = "w-full text-center py-1 bg-indigo-100 text-indigo-800 rounded border border-indigo-200 min-h-[32px] text-xs md:text-sm font-bold relative cursor-pointer hover:bg-red-100 transition";
+                    // Clicking slot removes the player
+                    el.onclick = () => removeManualPlayer(pid);
+                } else {
+                    el.innerText = "未選択";
+                    el.className = "w-full text-center py-1 bg-white rounded border border-gray-200 min-h-[32px] text-xs md:text-sm text-gray-400";
+                    el.onclick = null;
+                }
+            });
+
+            const btn = document.getElementById('btnManualConfirm');
+            if (manualState.selectedIds.length === 4) {
+                btn.disabled = false;
+                btn.classList.remove('bg-gray-400', 'cursor-not-allowed');
+                btn.classList.add('bg-indigo-600', 'hover:bg-indigo-700', 'shadow-lg');
+            } else {
+                btn.disabled = true;
+                btn.classList.add('bg-gray-400', 'cursor-not-allowed');
+                btn.classList.remove('bg-indigo-600', 'hover:bg-indigo-700', 'shadow-lg');
+            }
+        }
+
+        function removeManualPlayer(id) {
+            // Find index of id
+            const idx = manualState.selectedIds.indexOf(id);
+            if (idx > -1) {
+                manualState.selectedIds.splice(idx, 1);
+                renderManualPlayerList();
+            }
+        }
+
+        // No-op for the HTML onclick
+        function focusSlot(s) { }
+
+        function clearManualSelection() {
+            manualState.selectedIds = [];
+            renderManualPlayerList();
+        }
+
+        function confirmManualMatch() {
+            if (manualState.selectedIds.length !== 4) return;
+
+            const p = manualState.selectedIds;
+            const courtId = document.getElementById('manualCourtId').value;
+            // Manual match creates a minimal match object
+            const match = {
+                id: uid(),
+                courtId: courtId,
+                pair1: [p[0], p[1]],
+                pair2: [p[2], p[3]],
+                score1: null,
+                score2: null,
+                isFinished: false,
+                timestamp: Date.now()
+            };
+
+            state.matches.push(match);
+
+            // Update player stats
+            [...match.pair1, ...match.pair2].forEach(pid => {
+                const pl = state.players.find(x => x.id === pid);
+                if (pl) pl.matchCount++;
+            });
+
+            // Update history
+            const record = (a, b) => {
+                if (!state.history.partners[a]) state.history.partners[a] = [];
+                state.history.partners[a].push(b);
+            };
+            record(p[0], p[1]); record(p[1], p[0]);
+            record(p[2], p[3]); record(p[3], p[2]);
+
+            saveState();
+            clearManualSelection();
+            switchTab('matches');
+            renderMatchesList();
+            renderPlayerList(); // Update match counts
+            alert("試合を追加しました");
+        }
+
+
+        /*******************************************************
+         * 4. MATCHING ENGINE
+         *******************************************************/
+        function generateMatches() {
+            const logEl = document.getElementById('generationLog');
+            logEl.classList.remove('hidden');
+            logEl.innerText = "生成開始...\n";
+            const log = (txt) => logEl.innerText += txt + "\n";
+
+            const candidates = state.players.filter(p => p.status === 'active');
+            const numCourts = parseInt(document.getElementById('numCourts').value) || 3;
+            const needed = numCourts * 4;
+
+            if (candidates.length < 4) return alert("少なくとも4名の参加中プレイヤーが必要です。");
+
+            // Consecutive check
+            const consecutiveIds = getConsecutivePlayersBuffer();
+
+
+            candidates.sort((a, b) => {
+                if (a.matchCount !== b.matchCount) return a.matchCount - b.matchCount;
+                return Math.random() - 0.5;
+            });
+
+            const playersForRound = candidates.slice(0, needed);
+            const mode = document.getElementById('matchMode').value;
+            let bestConfig = null;
+            let minPenalty = Infinity;
+
+            for (let i = 0; i < 100; i++) {
+                const pool = [...playersForRound].sort(() => Math.random() - 0.5);
+                const currentMatches = [];
+                let currentPenalty = 0;
+
+                for (let c = 0; c < Math.floor(pool.length / 4); c++) {
+                    const courtPlayers = [pool[c * 4], pool[c * 4 + 1], pool[c * 4 + 2], pool[c * 4 + 3]];
+
+                    // Helper to check consecutive
+                    const hasConsecutive = courtPlayers.some(p => consecutiveIds.includes(p.id));
+                    if (hasConsecutive) currentPenalty += 500; // Penalty for consecutive
+
+                    const perms = [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]]];
+
+                    let bestLocalPenalty = Infinity;
+                    let selectedLocalMatch = null;
+
+                    perms.forEach(perm => {
+                        const pa = [courtPlayers[perm[0][0]], courtPlayers[perm[0][1]]];
+                        const pb = [courtPlayers[perm[1][0]], courtPlayers[perm[1][1]]];
+
+                        let localP = 0;
+                        if (mode === 'MIX') {
+                            if (pa[0].gender === pa[1].gender) localP += 50;
+                            if (pb[0].gender === pb[1].gender) localP += 50;
+                        } else if (mode === 'MEN') {
+                            if (pa[0].gender === 'F' || pa[1].gender === 'F' || pb[0].gender === 'F' || pb[1].gender === 'F') localP += 10000;
+                        }
+
+                        if (hasPartnered(pa[0].id, pa[1].id)) localP += 100;
+                        if (hasPartnered(pb[0].id, pb[1].id)) localP += 100;
+
+                        const scoreA = CONFIG.rankWeights[pa[0].rank] + CONFIG.rankWeights[pa[1].rank];
+                        const scoreB = CONFIG.rankWeights[pb[0].rank] + CONFIG.rankWeights[pb[1].rank];
+                        localP += Math.abs(scoreA - scoreB) * 10;
+
+                        if (localP < bestLocalPenalty) {
+                            bestLocalPenalty = localP;
+                            selectedLocalMatch = { pair1: pa, pair2: pb };
+                        }
+                    });
+
+                    currentPenalty += bestLocalPenalty;
+                    currentMatches.push(selectedLocalMatch);
+                }
+
+                if (currentPenalty < minPenalty) {
+                    minPenalty = currentPenalty;
+                    bestConfig = currentMatches;
+                }
+            }
+
+            const area = document.getElementById('newMatchArea');
+            area.innerHTML = '';
+
+            // Show Consecutive Alert
+            const alertBox = document.getElementById('consecutiveAlertAuto');
+            const alertList = document.getElementById('consecutiveListAuto');
+            alertList.innerHTML = '';
+            const consecutiveInBest = bestConfig.flatMap(m => [...m.pair1, ...m.pair2])
+                .filter(p => consecutiveIds.includes(p.id));
+            if (consecutiveInBest.length > 0) {
+                const names = [...new Set(consecutiveInBest.map(p => p.name))];
+                names.forEach(n => {
+                    const li = document.createElement('li');
+                    li.innerText = n;
+                    alertList.appendChild(li);
+                });
+                alertBox.classList.remove('hidden');
+            } else {
+                alertBox.classList.add('hidden');
+            }
+
+            if (!bestConfig || bestConfig.length === 0) {
+                area.innerHTML = '<p class="text-red-500">マッチング生成に失敗しました。</p>';
+                return;
+            }
+
+            bestConfig.forEach((m, idx) => {
+                const card = document.createElement('div');
+                card.className = "bg-white border rounded-lg p-4 shadow-sm flex flex-col md:flex-row items-center justify-between";
+
+                const sum1 = CONFIG.rankWeights[m.pair1[0].rank] + CONFIG.rankWeights[m.pair1[1].rank];
+                const sum2 = CONFIG.rankWeights[m.pair2[0].rank] + CONFIG.rankWeights[m.pair2[1].rank];
+
+                card.innerHTML = `
+                    <div class="font-bold text-gray-400 mr-4 text-xs md:text-base">第${idx + 1}コート</div>
+                    <div class="flex-1 flex items-center justify-center gap-2 md:gap-4">
+                        <div class="text-center w-5/12 ${sum1 > sum2 ? 'font-semibold' : ''}">
+                            <div class="text-sm md:text-lg">${m.pair1[0].name} & ${m.pair1[1].name}</div>
+                            <div class="text-[10px] md:text-xs text-gray-500">Lv: ${sum1}</div>
+                        </div>
+                        <div class="font-bold text-lg md:text-xl text-gray-300">VS</div>
+                        <div class="text-center w-5/12 ${sum2 > sum1 ? 'font-semibold' : ''}">
+                            <div class="text-sm md:text-lg">${m.pair2[0].name} & ${m.pair2[1].name}</div>
+                            <div class="text-[10px] md:text-xs text-gray-500">Lv: ${sum2}</div>
+                        </div>
+                    </div>
+                `;
+                area.appendChild(card);
+            });
+
+            const btn = document.createElement('button');
+            btn.className = "w-full bg-indigo-600 text-white py-4 rounded-lg font-bold hover:bg-indigo-700 shadow-xl mt-4 text-lg animate-bounce";
+            btn.innerHTML = `<i class="fas fa-check-circle mr-2"></i>この組み合わせで試合開始`;
+            btn.onclick = () => confirmMatches(bestConfig);
+            area.appendChild(btn);
+            log("完了。");
+        }
+
+        function hasPartnered(id1, id2) {
+            return (state.history.partners[id1] || []).includes(id2);
+        }
+
+        function confirmMatches(matchData) {
+            const newMatches = matchData.map((m, i) => ({
+                id: uid(),
+                courtId: i + 1,
+                pair1: [m.pair1[0].id, m.pair1[1].id],
+                pair2: [m.pair2[0].id, m.pair2[1].id],
+                score1: null,
+                score2: null,
+                isFinished: false,
+                timestamp: Date.now()
+            }));
+
+            state.matches = [...state.matches, ...newMatches];
+
+            newMatches.forEach(m => {
+                [...m.pair1, ...m.pair2].forEach(pid => {
+                    const p = state.players.find(p => p.id === pid);
+                    if (p) p.matchCount++;
+                });
+                const recordPartner = (a, b) => {
+                    if (!state.history.partners[a]) state.history.partners[a] = [];
+                    state.history.partners[a].push(b);
+                };
+                recordPartner(m.pair1[0], m.pair1[1]);
+                recordPartner(m.pair1[1], m.pair1[0]);
+                recordPartner(m.pair2[0], m.pair2[1]);
+                recordPartner(m.pair2[1], m.pair2[0]);
+            });
+
+            saveState();
+            switchTab('matches');
+            renderMatchesList();
+            renderPlayerList();
+        }
+
+        /*******************************************************
+         * 5. SCORING & LOGIC
+         *******************************************************/
+        function renderMatchesList() {
+            const list = document.getElementById('activeMatchesList');
+            const recent = document.getElementById('recentMatchesList');
+            list.innerHTML = '';
+            recent.innerHTML = '';
+
+            const active = state.matches.filter(m => !m.isFinished);
+            const finished = state.matches.filter(m => m.isFinished).sort((a, b) => b.timestamp - a.timestamp);
+            document.getElementById('finishedCountBadge').innerText = `${finished.length}試合`;
+
+            if (active.length === 0) {
+                list.innerHTML = '<div class="text-center py-8 text-gray-400">現在進行中の試合はありません</div>';
+            } else {
+                active.forEach(m => {
+                    const p1a = getP(m.pair1[0]); const p1b = getP(m.pair1[1]);
+                    const p2a = getP(m.pair2[0]); const p2b = getP(m.pair2[1]);
+
+                    const el = document.createElement('div');
+                    el.className = "bg-white border rounded-lg p-4 shadow-sm relative";
+                    el.innerHTML = `
+                        <div class="absolute top-2 left-2 bg-indigo-100 text-indigo-800 text-xs px-2 py-1 rounded">コート ${m.courtId}</div>
+                        <button onclick="cancelMatch('${m.id}')" class="absolute top-2 right-2 text-red-400 hover:text-red-600 text-xs px-2 py-1"><i class="fas fa-times mr-1"></i>キャンセル</button>
+                        
+                        <div class="mt-6 flex items-center justify-between gap-2">
+                             <div class="w-2/5 text-center">
+                                <div class="font-bold">${p1a.name}</div>
+                                <div class="font-bold">${p1b.name}</div>
+                             </div>
+                             <div class="w-1/5 flex flex-col items-center gap-2">
+                                <div class="flex gap-2 items-center">
+                                    <input type="number" inputmode="numeric" id="s1-${m.id}" class="w-12 text-center border-2 border-indigo-200 rounded p-1 text-xl font-bold" min="0" max="7" onchange="checkTiebreak('${m.id}')">
+                                    <span class="font-bold text-gray-400">-</span>
+                                    <input type="number" inputmode="numeric" id="s2-${m.id}" class="w-12 text-center border-2 border-indigo-200 rounded p-1 text-xl font-bold" min="0" max="7" onchange="checkTiebreak('${m.id}')">
+                                </div>
+                                <div id="tb-${m.id}" class="hidden flex flex-col items-center animate-fade-in">
+                                    <span class="text-[10px] text-red-500 font-bold">延長P</span>
+                                    <div class="flex gap-1">
+                                        <input type="number" inputmode="numeric" id="tb1-${m.id}" placeholder="7" class="w-8 text-center border text-xs bg-red-50">
+                                        <span class="text-gray-300">-</span>
+                                        <input type="number" inputmode="numeric" id="tb2-${m.id}" placeholder="5" class="w-8 text-center border text-xs bg-red-50">
+                                    </div>
+                                </div>
+                                <button onclick="finishMatch('${m.id}')" class="mt-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-3 py-1 rounded shadow">終了</button>
+                             </div>
+                             <div class="w-2/5 text-center">
+                                <div class="font-bold">${p2a.name}</div>
+                                <div class="font-bold">${p2b.name}</div>
+                             </div>
+                        </div>
+                    `;
+                    list.appendChild(el);
+                });
+            }
+
+            finished.forEach(m => {
+                const p1Names = m.pair1.map(id => getP(id)?.name).join('&');
+                const p2Names = m.pair2.map(id => getP(id)?.name).join('&');
+                const time = new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                const div = document.createElement('div');
+                div.className = "text-xs bg-white p-2 rounded border flex flex-col sm:flex-row justify-between items-center hover:bg-gray-50";
+
+
+
+                // Edit score inputs - Handle Extension format
+                const isWin1 = m.score1 > m.score2;
+                // If 2-2, check extension
+                let displayS1 = m.score1;
+                let displayS2 = m.score2;
+                let ext1 = m.ext1 || '';
+                let ext2 = m.ext2 || '';
+
+                const isEditing = m._isEditing;
+
+                if (isEditing) {
+                    div.innerHTML = `
+                        <div class="flex flex-col gap-2 w-full bg-gray-50 p-2 rounded">
+                            <div class="flex justify-between text-xs text-gray-500">
+                                <span>${time} (編集中)</span>
+                                <button onclick="cancelMatchEdit('${m.id}')" class="text-red-400">Cancel</button>
+                            </div>
+                            <div class="flex items-center justify-between gap-1">
+                                <span class="text-right flex-1 truncate text-[10px] md:text-sm">${p1Names}</span> 
+                                <input type="number" inputmode="numeric" id="es1-${m.id}" value="${m.score1}" class="w-10 border text-center font-bold">
+                                <span>-</span>
+                                <input type="number" inputmode="numeric" id="es2-${m.id}" value="${m.score2}" class="w-10 border text-center font-bold">
+                                <span class="text-left flex-1 truncate text-[10px] md:text-sm">${p2Names}</span>
+                            </div>
+                            <div class="flex items-center justify-center gap-2 text-xs">
+                                <span>延長P:</span>
+                                <input type="number" inputmode="numeric" id="etb1-${m.id}" value="${ext1}" placeholder="0" class="w-8 border text-center bg-white">
+                                <span>-</span>
+                                <input type="number" inputmode="numeric" id="etb2-${m.id}" value="${ext2}" placeholder="0" class="w-8 border text-center bg-white">
+                            </div>
+                            <button onclick="saveEditMatch('${m.id}')" class="w-full bg-green-600 text-white py-1 rounded text-xs font-bold mt-1">保存</button>
+                        </div>
+                    `;
+                } else {
+                    let scoreDisplay = `${m.score1} - ${m.score2}`;
+                    if (m.ext1 || m.ext2) {
+                        scoreDisplay += ` <span class="text-[10px] text-gray-400">(${m.ext1}-${m.ext2})</span>`;
+                    }
+                    div.innerHTML = `
+                        <span class="text-gray-400 w-12 text-[10px]">${time}</span>
+                        <span class="flex-1 text-right pr-2 text-sm truncate">${p1Names}</span> 
+                        <span class="font-bold bg-gray-100 px-2 rounded cursor-pointer hover:bg-gray-200 relative group text-sm" onclick="enableMatchEdit('${m.id}')">
+                            ${scoreDisplay}
+                            <i class="fas fa-pencil-alt absolute -top-3 -right-3 text-[10px] text-gray-500 opacity-0 group-hover:opacity-100"></i>
+                        </span>
+                        <span class="flex-1 text-left pl-2 text-sm truncate">${p2Names}</span>
+                    `;
+                }
+                recent.appendChild(div);
+            });
+        }
+
+        // --- NEW START: FINISHED MATCH EDIT ---
+        function enableMatchEdit(mid) {
+            state.matches.forEach(m => delete m._isEditing); // Only one at a time
+            const m = state.matches.find(m => m.id === mid);
+            if (m) {
+                m._isEditing = true;
+                renderMatchesList();
+            }
+        }
+
+        function cancelMatchEdit(mid) {
+            const m = state.matches.find(m => m.id === mid);
+            if (m) delete m._isEditing;
+            renderMatchesList();
+        }
+
+        function saveEditMatch(mid) {
+            const m = state.matches.find(m => m.id === mid);
+            const ns1 = parseInt(document.getElementById(`es1-${mid}`).value);
+            const ns2 = parseInt(document.getElementById(`es2-${mid}`).value);
+            const ext1 = parseInt(document.getElementById(`etb1-${mid}`).value) || 0;
+            const ext2 = parseInt(document.getElementById(`etb2-${mid}`).value) || 0;
+
+            if (isNaN(ns1) || isNaN(ns2)) return alert("スコアを正しく入力してください");
+
+            m.score1 = ns1;
+            m.score2 = ns2;
+            m.ext1 = ext1;
+            m.ext2 = ext2;
+            delete m._isEditing;
+
+            saveState();
+            renderMatchesList();
+            renderStatsStuff();
+        }
+        // --- NEW END ---
+
+        function getP(id) { return state.players.find(p => p.id === id) || { name: 'Unknown' }; }
+
+        function cancelMatch(mid) {
+            if (!confirm('試合をキャンセルしますか？\nプレイヤーの試合数やペア履歴は元に戻ります。')) return;
+            const match = state.matches.find(m => m.id === mid);
+            if (!match) return;
+
+            [...match.pair1, ...match.pair2].forEach(pid => {
+                const p = state.players.find(pl => pl.id === pid);
+                if (p && p.matchCount > 0) p.matchCount--;
+            });
+
+            const revertPartner = (a, b) => {
+                if (state.history.partners[a]) {
+                    const idx = state.history.partners[a].indexOf(b);
+                    if (idx > -1) state.history.partners[a].splice(idx, 1);
+                }
+            };
+            revertPartner(match.pair1[0], match.pair1[1]);
+            revertPartner(match.pair1[1], match.pair1[0]);
+            revertPartner(match.pair2[0], match.pair2[1]);
+            revertPartner(match.pair2[1], match.pair2[0]);
+
+            state.matches = state.matches.filter(m => m.id !== mid);
+            saveState();
+            renderMatchesList();
+            renderPlayerList();
+        }
+
+        function checkTiebreak(mid) {
+            const s1 = parseInt(document.getElementById(`s1-${mid}`).value) || 0;
+            const s2 = parseInt(document.getElementById(`s2-${mid}`).value) || 0;
+            const tbDiv = document.getElementById(`tb-${mid}`);
+            if (s1 === 2 && s2 === 2) tbDiv.classList.remove('hidden');
+            else tbDiv.classList.add('hidden');
+        }
+
+        function finishMatch(mid) {
+            const s1 = parseInt(document.getElementById(`s1-${mid}`).value);
+            const s2 = parseInt(document.getElementById(`s2-${mid}`).value);
+            if (isNaN(s1) || isNaN(s2)) return alert('スコアを入力してください');
+
+            let finalS1 = s1;
+            let finalS2 = s2;
+            let ext1 = 0;
+            let ext2 = 0;
+
+            // Check tiebreak/extension
+            if (s1 === 2 && s2 === 2) {
+                ext1 = parseInt(document.getElementById(`tb1-${mid}`).value);
+                ext2 = parseInt(document.getElementById(`tb2-${mid}`).value);
+                if (isNaN(ext1) || isNaN(ext2)) return alert('延長ポイントを入力してください');
+
+                // Logic: Does extension determine a +1 game?
+                // Usually yes. If 2-2 and extension played, score becomes 3-2.
+                // We will record 3-2 for consistency in Stats games count.
+                if (ext1 > ext2) finalS1 = 3;
+                else finalS2 = 3;
+            }
+
+            const m = state.matches.find(x => x.id === mid);
+            m.score1 = finalS1;
+            m.score2 = finalS2;
+            m.ext1 = ext1;
+            m.ext2 = ext2;
+
+            m.isFinished = true;
+            m.timestamp = Date.now();
+
+            saveState();
+            renderMatchesList();
+            renderStatsStuff();
+        }
+
+        /*******************************************************
+         * 6. STATISTICS & CHART
+         *******************************************************/
+        function calculateStats() {
+            const stats = {};
+            state.players.forEach(p => {
+                stats[p.id] = {
+                    name: p.name, rank: p.rank,
+                    matches: 0, wins: 0, losses: 0,
+                    gamesWon: 0, gamesLost: 0,
+                    history: []
+                };
+            });
+
+            state.matches.filter(m => m.isFinished).forEach(m => {
+                const update = (ids, G_won, G_lost) => {
+                    ids.forEach(id => {
+                        if (!stats[id]) return;
+                        stats[id].matches++;
+                        stats[id].gamesWon += G_won;
+                        stats[id].gamesLost += G_lost;
+                        stats[id].history.push(G_won);
+                        if (G_won > G_lost) stats[id].wins++;
+                        else if (G_lost > G_won) stats[id].losses++;
+                    });
+                };
+                update(m.pair1, m.score1, m.score2);
+                update(m.pair2, m.score2, m.score1);
+            });
+
+            Object.values(stats).forEach(s => {
+                if (s.matches > 0) {
+                    s.winRate = (s.wins / s.matches * 100).toFixed(1);
+                    s.avgGames = (s.gamesWon / s.matches).toFixed(2);
+                    s.diff = s.gamesWon - s.gamesLost;
+                    const mean = s.gamesWon / s.matches;
+                    const variance = s.history.reduce((acc, val) => acc + Math.pow(val - mean, 2), 0) / s.matches;
+                    s.stdDev = Math.sqrt(variance).toFixed(2);
+                } else {
+                    s.winRate = "0.0"; s.avgGames = "0.0"; s.diff = 0; s.stdDev = 0;
+                }
+            });
+            return Object.values(stats);
+        }
+
+        let chartInstance = null;
+
+        function renderStatsStuff() {
+            const data = calculateStats();
+            renderStatsTable('winRate', data);
+            renderChart(data);
+
+            document.getElementById('statTotalMatches').innerText = state.matches.filter(m => m.isFinished).length;
+            document.getElementById('statTotalPlayers').innerText = state.players.length;
+            const totalG = data.reduce((a, b) => a + b.gamesWon, 0) / 2;
+            document.getElementById('statTotalGames').innerText = Math.floor(totalG);
+            const avg = data.length ? (data.reduce((a, b) => a + parseFloat(b.avgGames), 0) / data.length).toFixed(2) : 0;
+            document.getElementById('statAvgGames').innerText = avg;
+        }
+
+        function renderStatsTable(sortKey, data) {
+            if (!data) data = calculateStats();
+            data.sort((a, b) => {
+                if (sortKey === 'winRate') return parseFloat(b.winRate) - parseFloat(a.winRate);
+                if (sortKey === 'avgGames') return parseFloat(b.avgGames) - parseFloat(a.avgGames);
+                return 0;
+            });
+
+            const tbody = document.getElementById('statsTableBody');
+            tbody.innerHTML = '';
+
+            data.forEach(s => {
+                if (s.matches === 0) return;
+                tbody.innerHTML += `
+                    <tr class="bg-white border-b hover:bg-gray-50">
+                        <td class="px-4 py-3 font-bold text-indigo-600">${s.winRate}%</td>
+                        <td class="px-4 py-3">
+                            <div class="font-medium">${s.name}</div>
+                            <div class="text-xs text-gray-400">${s.rank}</div>
+                        </td>
+                        <td class="px-4 py-3">${s.wins} - ${s.losses}</td>
+                        <td class="px-4 py-3 font-mono">${s.avgGames} <span class="text-xs text-gray-400">±${s.stdDev}</span></td>
+                        <td class="px-4 py-3 ${s.diff > 0 ? 'text-green-600' : s.diff < 0 ? 'text-red-600' : ''}">${s.diff > 0 ? '+' : ''}${s.diff}</td>
+                        <td class="px-4 py-3">${s.gamesWon}</td>
+                    </tr>
+                `;
+            });
+        }
+
+        function renderChart(data) {
+            const ctx = document.getElementById('statsChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+
+            const activeData = data.filter(d => d.matches > 0).sort((a, b) => b.avgGames - a.avgGames);
+            const labels = activeData.map(d => d.name);
+            const points = activeData.map((d, i) => ({ x: i, y: parseFloat(d.avgGames), r: 8, _sd: parseFloat(d.stdDev) }));
+
+            const errorBarPlugin = {
+                id: 'errorBars',
+                afterDatasetsDraw(chart, args, options) {
+                    const { ctx } = chart;
+                    chart.data.datasets.forEach((dataset, i) => {
+                        const meta = chart.getDatasetMeta(i);
+                        meta.data.forEach((element, index) => {
+                            const d = dataset.data[index];
+                            if (!d._sd) return;
+                            const x = element.x;
+                            const y = element.y;
+                            const sdVal = d._sd;
+                            const yScale = chart.scales.y;
+                            const topY = yScale.getPixelForValue(d.y + sdVal);
+                            const bottomY = yScale.getPixelForValue(d.y - sdVal);
+                            ctx.save();
+                            ctx.strokeStyle = 'rgba(255, 99, 132, 0.8)';
+                            ctx.lineWidth = 2;
+                            ctx.beginPath();
+                            ctx.moveTo(x, topY); ctx.lineTo(x, bottomY);
+                            ctx.moveTo(x - 5, topY); ctx.lineTo(x + 5, topY);
+                            ctx.moveTo(x - 5, bottomY); ctx.lineTo(x + 5, bottomY);
+                            ctx.stroke();
+                            ctx.restore();
+                        });
+                    });
+                }
+            };
+
+            chartInstance = new Chart(ctx, {
+                type: 'scatter',
+                data: {
+                    datasets: [{
+                        label: '平均取得ゲーム数',
+                        data: points,
+                        backgroundColor: 'rgba(79, 70, 229, 0.8)'
+                    }]
+                },
+                options: {
+                    scales: {
+                        x: {
+                            type: 'linear',
+                            offset: true,
+                            min: -0.5,
+                            max: labels.length - 0.5,
+                            ticks: { callback: (val) => labels[val] || '' }
+                        },
+                        y: { beginAtZero: true, title: { display: true, text: 'Games' } }
+                    },
+                    plugins: {
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => `${labels[ctx.raw.x]}: Avg ${ctx.raw.y} ±${ctx.raw._sd}`
+                            }
+                        }
+                    }
+                },
+                plugins: [errorBarPlugin]
+            });
+        }
+
+        function exportData() {
+            const wb = XLSX.utils.book_new();
+            const wsPlayers = XLSX.utils.json_to_sheet(calculateStats());
+            XLSX.utils.book_append_sheet(wb, wsPlayers, "ランキング");
+            const matchRows = state.matches.filter(m => m.isFinished).map(m => {
+                let s = `${m.score1}-${m.score2}`;
+                if (m.ext1 || m.ext2) s += ` (${m.ext1}-${m.ext2})`;
+                return {
+                    ID: m.id,
+                    Time: new Date(m.timestamp).toLocaleString(),
+                    Pair1: `${getP(m.pair1[0]).name} & ${getP(m.pair1[1]).name}`,
+                    Score: s,
+                    Pair2: `${getP(m.pair2[0]).name} & ${getP(m.pair2[1]).name}`,
+                };
+            });
+            const wsMatches = XLSX.utils.json_to_sheet(matchRows);
+            XLSX.utils.book_append_sheet(wb, wsMatches, "試合結果");
+            XLSX.writeFile(wb, `TennisTournament_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            ['players', 'matching', 'matches', 'stats'].forEach(t => {
+                const btn = document.getElementById(`tab-${t}`);
+                if (t === tabId) {
+                    btn.classList.add('text-indigo-600', 'border-t-2', 'border-indigo-600', 'bg-indigo-50');
+                    btn.classList.remove('text-gray-500');
+                } else {
+                    btn.classList.remove('text-indigo-600', 'border-t-2', 'border-indigo-600', 'bg-indigo-50');
+                    btn.classList.add('text-gray-500');
+                }
+            });
+            if (tabId === 'stats') renderStatsStuff();
+            if (tabId === 'matches') renderMatchesList();
+        }
+
+        function updateTotalBadge() {
+            const count = state.players.length;
+            const active = state.players.filter(p => p.status === 'active').length;
+            document.getElementById('totalPlayersBadge').innerText = `登録:${count} (参加:${active})`;
+        }
+
+
+
+        // --- NEW FEATURES JS ---
+
+        // 1. COURT STATUS & TIMER
+        function renderCourtStatus() {
+            const grid = document.getElementById('courtStatusGrid');
+            grid.innerHTML = '';
+            const numCourts = parseInt(document.getElementById('numCourts').value) || 3;
+
+            // Map active matches to courts
+            const courtMap = {};
+            state.matches.filter(m => !m.isFinished).forEach(m => {
+                courtMap[m.courtId] = m;
+            });
+
+            for (let i = 1; i <= numCourts; i++) {
+                const m = courtMap[i];
+                const div = document.createElement('div');
+                div.className = `p-3 rounded-lg border flex flex-col items-center justify-center min-h-[100px] shadow-sm transition ${m ? 'bg-indigo-50 border-indigo-200' : 'bg-gray-50 border-gray-200'}`;
+
+                if (m) {
+                    div.innerHTML = `
+                        <div class="text-xs font-bold text-indigo-600 mb-1">第${i}コート</div>
+                        <div class="text-lg font-mono font-bold text-gray-800 mb-1" id="timer-${m.id}">00:00</div>
+                        <div class="text-[10px] text-center leading-tight">
+                            <div>${getP(m.pair1[0]).name}/${getP(m.pair1[1]).name}</div>
+                            <div class="font-bold text-gray-400">vs</div>
+                            <div>${getP(m.pair2[0]).name}/${getP(m.pair2[1]).name}</div>
+                        </div>
+                    `;
+                } else {
+                    div.innerHTML = `
+                        <div class="text-xs font-bold text-gray-400 mb-1">第${i}コート</div>
+                        <div class="text-sm font-bold text-gray-300">空き</div>
+                    `;
+                }
+                grid.appendChild(div);
+            }
+        }
+
+        function updateTimers() {
+            const now = Date.now();
+            state.matches.filter(m => !m.isFinished).forEach(m => {
+                const el = document.getElementById(`timer-${m.id}`);
+                if (el) {
+                    const diff = Math.floor((now - m.timestamp) / 1000);
+                    const mm = String(Math.floor(diff / 60)).padStart(2, '0');
+                    const ss = String(diff % 60).padStart(2, '0');
+                    el.innerText = `${mm}:${ss}`;
+                }
+            });
+        }
+
+        // Hook renderCourtStatus into match events
+        // -> Added to SwitchTab('matches'), confirmMatches, finishMatch, cancelMatch via existing calls (renderMatchesList isn't enough, need explicit call or merge)
+        // I'll update renderMatchesList to also call renderCourtStatus
+        const _origRenderMatchesList = renderMatchesList;
+        renderMatchesList = function () {
+            _origRenderMatchesList();
+            renderCourtStatus();
+        }
+
+
+        // 2. CONSECUTIVE ALERTS
+        function getConsecutivePlayersBuffer() {
+            // Get players who finished a match in the last X minutes? 
+            // Or simply players from the last batch of finished matches?
+            // Simple approach: Players from matches finished within last 10 mins OR last N matches
+            // Let's take: Last 4 finished matches
+            const finished = state.matches.filter(m => m.isFinished).sort((a, b) => b.timestamp - a.timestamp);
+            const targetMatches = finished.slice(0, 4);
+            const ids = targetMatches.flatMap(m => [...m.pair1, ...m.pair2]);
+            return [...new Set(ids)];
+        }
+
+        // Logic for manual selection warning
+        function checkManualConsecutive() {
+            const manualBox = document.getElementById('consecutiveAlertManual');
+            const manualText = document.getElementById('consecutiveTextManual');
+            const consecutiveIds = getConsecutivePlayersBuffer();
+
+            const selectedConsecutive = manualState.selectedIds.filter(id => consecutiveIds.includes(id));
+            if (selectedConsecutive.length > 0) {
+                const names = selectedConsecutive.map(id => getP(id).name).join(', ');
+                manualText.innerText = `注意: ${names} は連続試合の可能性があります。`;
+                manualBox.classList.remove('hidden');
+            } else {
+                manualBox.classList.add('hidden');
+            }
+        }
+        // Hook into updateManualSlots
+        const _origUpdateManual = updateManualSlots;
+        updateManualSlots = function () {
+            _origUpdateManual();
+            checkManualConsecutive();
+        }
+
+
+        // 3. JSON BACKUP
+        function exportJSON() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state));
+            const node = document.createElement('a');
+            node.setAttribute("href", dataStr);
+            node.setAttribute("download", `tennis_backup_${new Date().toISOString().slice(0, 10)}.json`);
+            document.body.appendChild(node);
+            node.click();
+            node.remove();
+        }
+
+        function importJSON(input) {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    const json = JSON.parse(e.target.result);
+                    if (!json.players || !json.matches) throw new Error("Invalid Format");
+                    if (confirm("現在のデータを上書きして復元しますか？")) {
+                        state = json;
+                        saveState();
+                        alert("復元しました。");
+                        location.reload();
+                    }
+                } catch (err) {
+                    alert("読み込みに失敗しました: " + err.message);
+                }
+            };
+            reader.readAsText(file);
+            input.value = ''; // reset
+        }
+
+
+        // 4. QR CODE & VIEW MODE
+        let qr = null;
+        function openShareModal() {
+            const modal = document.getElementById('shareModal');
+            const urlDisplay = document.getElementById('shareUrl');
+            const currentUrl = window.location.href;
+
+            urlDisplay.innerText = currentUrl;
+            modal.classList.remove('hidden');
+
+            if (!qr) {
+                qr = new QRious({
+                    element: document.getElementById('qrCanvas'),
+                    value: currentUrl,
+                    size: 200
+                });
+            } else {
+                qr.value = currentUrl;
+            }
+        }
+
+        function copyUrl() {
+            const text = document.getElementById('shareUrl').innerText;
+            navigator.clipboard.writeText(text).then(() => alert("URLをコピーしました"));
+        }
+
+        function toggleViewMode(forceVal) {
+            const btn = document.getElementById('viewModeToggle');
+            const dot = btn.firstElementChild;
+
+            if (typeof forceVal === 'boolean') CONFIG.viewOnly = forceVal;
+            else CONFIG.viewOnly = !CONFIG.viewOnly;
+
+            const isView = CONFIG.viewOnly;
+
+            // UI Toggle
+            if (isView) {
+                btn.classList.replace('bg-gray-300', 'bg-indigo-600');
+                dot.classList.replace('left-1', 'translate-x-6'); // Tailwind default doesn't have left-6 or similar easily without w class calc, using translate
+                dot.style.transform = "translateX(24px)";
+                document.body.classList.add('view-only');
+            } else {
+                btn.classList.replace('bg-indigo-600', 'bg-gray-300');
+                dot.style.transform = "translateX(0px)";
+                document.body.classList.remove('view-only');
+            }
+
+            updateViewModeUI();
+        }
+
+        function updateViewModeUI() {
+            // Hide/Show actionable elements based on view-only class
+            const style = document.getElementById('viewModeStyle');
+            if (CONFIG.viewOnly) {
+                if (!style) {
+                    const s = document.createElement('style');
+                    s.id = 'viewModeStyle';
+                    s.innerHTML = `
+                        .view-only button:not(#viewModeToggle):not([onclick*="shareModal"]), 
+                        .view-only input, 
+                        .view-only select,
+                        .view-only .cursor-pointer {
+                            pointer-events: none !important;
+                            opacity: 0.6;
+                        }
+                        .view-only #checkTiebreak, 
+                        .view-only .fa-pencil-alt,
+                        .view-only .fa-trash,
+                        .view-only #modalOverlay {
+                            display: none !important;
+                        }
+                        /* Exceptions */
+                        .view-only #tab-players, .view-only #tab-matching, .view-only #tab-matches, .view-only #tab-stats {
+                            pointer-events: auto !important;
+                            opacity: 1;
+                        }
+                        .view-only #shareModal button {
+                            pointer-events: auto !important;
+                            opacity: 1;
+                        }
+                    `;
+                    document.head.appendChild(s);
+                }
+            } else {
+                if (style) style.remove();
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', init);
+
+    </script>
+</body>
+
+</html>
